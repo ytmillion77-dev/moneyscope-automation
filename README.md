@@ -1,0 +1,1 @@
+# moneyscope-automation
