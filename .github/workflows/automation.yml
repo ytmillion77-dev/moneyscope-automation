@@ -1,0 +1,92 @@
+
+name: MoneyScope USA Daily Automation
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 13 * * *"
+
+permissions:
+  contents: write
+
+jobs:
+  collect-topics:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Collect US finance topics
+        run: |
+          python - <<'PY'
+          import urllib.request
+          import urllib.parse
+          import xml.etree.ElementTree as ET
+          from datetime import datetime, timezone
+          from pathlib import Path
+
+          query = urllib.parse.quote(
+              "US economy OR personal finance OR inflation OR business"
+          )
+          url = (
+              "https://news.google.com/rss/search?q="
+              + query
+              + "&hl=en-US&gl=US&ceid=US:en"
+          )
+
+          request = urllib.request.Request(
+              url, headers={"User-Agent": "Mozilla/5.0"}
+          )
+
+          with urllib.request.urlopen(request, timeout=30) as response:
+              root = ET.fromstring(response.read())
+
+          items = root.findall("./channel/item")[:15]
+          date = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+
+          lines = [
+              "# MoneyScope USA - Daily Topic Research",
+              "",
+              f"Date: {date} UTC",
+              "",
+              "Research leads only. Verify facts before publishing.",
+              ""
+          ]
+
+          for number, item in enumerate(items, 1):
+              title = item.findtext("title", "Untitled")
+              link = item.findtext("link", "")
+              pub_date = item.findtext("pubDate", "Date unavailable")
+              lines.extend([
+                  f"## {number}. {title}",
+                  f"- Published: {pub_date}",
+                  f"- Source: {link}",
+                  ""
+              ])
+
+          if not items:
+              raise RuntimeError("No news topics returned.")
+
+          folder = Path("research")
+          folder.mkdir(exist_ok=True)
+          output = folder / f"{date}.md"
+          output.write_text("\n".join(lines), encoding="utf-8")
+
+          print(f"Saved {len(items)} topics to {output}")
+          PY
+
+      - name: Save research to GitHub
+        run: |
+          git config user.name "MoneyScope Automation"
+          git config user.email "actions@users.noreply.github.com"
+          git add research/
+          git diff --cached --quiet || (
+            git commit -m "Daily US finance topic research"
+            git push
+          )
