@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 
 API_KEY = os.environ["NARAROUTER_API_KEY"]
 BASE_URL = "https://router.bynara.id/v1"
-MODEL = "combo/moneyscopeusa"
+MODEL = claude-fable-5.1
 
 today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
 research_file = Path("research") / f"{today}.md"
