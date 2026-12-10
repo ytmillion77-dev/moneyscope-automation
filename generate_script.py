@@ -1,7 +1,7 @@
-
 import os
 import json
 import urllib.request
+import urllib.error
 from pathlib import Path
 from datetime import datetime, timezone
 
@@ -51,8 +51,14 @@ request = urllib.request.Request(
     method="POST"
 )
 
-with urllib.request.urlopen(request, timeout=120) as response:
-    result = json.loads(response.read().decode("utf-8"))
+try:
+    with urllib.request.urlopen(request, timeout=120) as response:
+        result = json.loads(response.read().decode("utf-8"))
+
+except urllib.error.HTTPError as e:
+    print("NaraRouter HTTP Error:", e.code)
+    print("Server response:", e.read().decode("utf-8", errors="replace"))
+    raise
 
 script = result["choices"][0]["message"]["content"]
 
