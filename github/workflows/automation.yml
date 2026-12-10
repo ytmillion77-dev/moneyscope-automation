@@ -1,4 +1,3 @@
-
 name: MoneyScope USA - Daily Automation
 
 on:
@@ -26,61 +25,60 @@ jobs:
         run: |
           python - <<'PY'
           import urllib.request
-          import urllib.parse
           import xml.etree.ElementTree as ET
           from datetime import datetime, timezone
           from pathlib import Path
 
-          query = urllib.parse.quote(
-              "US economy OR personal finance OR inflation OR business"
-          )
-          url = (
-              "https://news.google.com/rss/search?q="
-              + query
-              + "&hl=en-US&gl=US&ceid=US:en"
-          )
+          url = "https://news.google.com/rss?hl=en-US&gl=US&ceid=US:en"
 
           request = urllib.request.Request(
-              url, headers={"User-Agent": "Mozilla/5.0"}
+              url,
+              headers={"User-Agent": "Mozilla/5.0"}
           )
 
           with urllib.request.urlopen(request, timeout=30) as response:
               root = ET.fromstring(response.read())
 
-          items = root.findall("./channel/item")[:15]
+          items = root.findall("./channel/item")
+          finance_words = (
+              "finance", "money", "economy", "inflation",
+              "bank", "tax", "invest", "business", "market"
+          )
+
+          selected = [
+              item for item in items
+              if any(word in item.findtext("title", "").lower()
+                     for word in finance_words)
+          ][:15]
+
+          if not selected:
+              raise RuntimeError("Google News returned no finance topics.")
+
           date = datetime.now(timezone.utc).strftime("%Y-%m-%d")
 
           lines = [
               "# MoneyScope USA - Daily Topic Research",
               "",
-              f"Date: {date} (UTC)",
+              f"Date: {date} UTC",
               "",
-              "These are research leads, not verified financial facts.",
-              "Verify every claim with primary sources before publishing.",
+              "Research leads only. Verify facts before publishing.",
               ""
           ]
 
-          for number, item in enumerate(items, 1):
-              title = item.findtext("title", "Untitled")
-              link = item.findtext("link", "")
-              pub_date = item.findtext("pubDate", "Date unavailable")
-
+          for number, item in enumerate(selected, 1):
               lines.extend([
-                  f"## {number}. {title}",
-                  f"- Published: {pub_date}",
-                  f"- Source: {link}",
+                  f"## {number}. {item.findtext('title', 'Untitled')}",
+                  f"- Source: {item.findtext('link', '')}",
+                  f"- Published: {item.findtext('pubDate', 'Date unavailable')}",
                   ""
               ])
-
-          if not items:
-              raise RuntimeError("No news topics were returned.")
 
           folder = Path("research")
           folder.mkdir(exist_ok=True)
           output = folder / f"{date}.md"
           output.write_text("\n".join(lines), encoding="utf-8")
 
-          print(f"Saved {len(items)} topics to {output}")
+          print(f"Saved {len(selected)} topics to {output}")
           PY
 
       - name: Save research to GitHub
@@ -92,4 +90,3 @@ jobs:
             git commit -m "Daily US finance topic research"
             git push
           )
-
