@@ -45,9 +45,10 @@ request = urllib.request.Request(
     BASE_URL + "/chat/completions",
     data=json.dumps(payload).encode("utf-8"),
     headers={
-        "Authorization": "Bearer " + API_KEY,
-        "Content-Type": "application/json"
-    },
+    "Authorization": "Bearer " + API_KEY,
+    "Content-Type": "application/json",
+    "User-Agent": "MoneyScopeUSA/1.0"
+},
     method="POST"
 )
 
