@@ -11,7 +11,7 @@ if not API_KEY:
     raise RuntimeError("NARAROUTER_API_KEY secret is missing.")
 
 BASE_URL = "https://router.bynara.id/v1"
-MODEL = "claude-fable-5.1"
+MODEL = "glm-5.3-flash-free"
 
 today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
 research_file = Path("research") / f"{today}.md"
