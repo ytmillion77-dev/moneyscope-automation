@@ -30,54 +30,79 @@ jobs:
           from datetime import datetime, timezone
           from pathlib import Path
 
-          query = urllib.parse.quote(
-              "US economy OR personal finance OR inflation OR business"
-          )
-          url = (
-              "https://news.google.com/rss/search?q="
-              + query
-              + "&hl=en-US&gl=US&ceid=US:en"
-          )
+          queries = [
+              "US personal finance",
+              "US inflation OR economy OR banking",
+              "US credit cards OR mortgages OR taxes OR retirement"
+          ]
 
-          request = urllib.request.Request(
-              url, headers={"User-Agent": "Mozilla/5.0"}
-          )
+          found = {}
 
-          with urllib.request.urlopen(request, timeout=30) as response:
-              root = ET.fromstring(response.read())
+          for query in queries:
+              params = urllib.parse.urlencode({
+                  "q": query,
+                  "hl": "en-US",
+                  "gl": "US",
+                  "ceid": "US:en"
+              })
 
-          items = root.findall("./channel/item")[:15]
-          date = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+              url = "https://news.google.com/rss/search?" + params
+
+              request = urllib.request.Request(
+                  url,
+                  headers={"User-Agent": "Mozilla/5.0"}
+              )
+
+              with urllib.request.urlopen(request, timeout=30) as response:
+                  root = ET.fromstring(response.read())
+
+              for item in root.findall("./channel/item"):
+                  title = item.findtext("title", "Untitled")
+                  link = item.findtext("link", "")
+
+                  if link:
+                      found[link] = {
+                          "title": title,
+                          "link": link,
+                          "date": item.findtext(
+                              "pubDate", "Date unavailable"
+                          )
+                      }
+
+          items = list(found.values())[:20]
+
+          if not items:
+              raise RuntimeError(
+                  "Google News returned zero topics. "
+                  "Check RSS access from GitHub Actions."
+              )
+
+          today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
 
           lines = [
               "# MoneyScope USA - Daily Topic Research",
               "",
-              f"Date: {date} UTC",
+              f"Date: {today} UTC",
               "",
               "Research leads only. Verify facts before publishing.",
               ""
           ]
 
           for number, item in enumerate(items, 1):
-              title = item.findtext("title", "Untitled")
-              link = item.findtext("link", "")
-              pub_date = item.findtext("pubDate", "Date unavailable")
               lines.extend([
-                  f"## {number}. {title}",
-                  f"- Published: {pub_date}",
-                  f"- Source: {link}",
+                  f"## {number}. {item['title']}",
+                  f"- Published: {item['date']}",
+                  f"- Source: {item['link']}",
                   ""
               ])
 
-          if not items:
-              raise RuntimeError("No news topics returned.")
-
           folder = Path("research")
           folder.mkdir(exist_ok=True)
-          output = folder / f"{date}.md"
+
+          output = folder / f"{today}.md"
           output.write_text("\n".join(lines), encoding="utf-8")
 
-          print(f"Saved {len(items)} topics to {output}")
+          print(f"SUCCESS: Saved {len(items)} topics to {output}")
           PY
 
       - name: Generate YouTube script with NaraRouter
