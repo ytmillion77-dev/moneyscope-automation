@@ -1,4 +1,3 @@
-
 name: MoneyScope USA Daily Automation
 
 on:
@@ -22,6 +21,18 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Install FFmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+          ffmpeg -version
+          ffprobe -version
+
+      - name: Install Python packages
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
       - name: Collect US finance topics
         run: |
           python - <<'PY'
@@ -40,43 +51,46 @@ jobs:
           found = {}
 
           for query in queries:
-              params = urllib.parse.urlencode({
-                  "q": query,
-                  "hl": "en-US",
-                  "gl": "US",
-                  "ceid": "US:en"
-              })
+              try:
+                  params = urllib.parse.urlencode({
+                      "q": query,
+                      "hl": "en-US",
+                      "gl": "US",
+                      "ceid": "US:en"
+                  })
 
-              url = "https://news.google.com/rss/search?" + params
+                  url = "https://news.google.com/rss/search?" + params
 
-              request = urllib.request.Request(
-                  url,
-                  headers={"User-Agent": "Mozilla/5.0"}
-              )
+                  request = urllib.request.Request(
+                      url,
+                      headers={"User-Agent": "Mozilla/5.0"}
+                  )
 
-              with urllib.request.urlopen(request, timeout=30) as response:
-                  root = ET.fromstring(response.read())
+                  with urllib.request.urlopen(request, timeout=30) as response:
+                      root = ET.fromstring(response.read())
 
-              for item in root.findall("./channel/item"):
-                  title = item.findtext("title", "Untitled")
-                  link = item.findtext("link", "")
+                  for item in root.findall("./channel/item"):
+                      title = item.findtext("title", "Untitled")
+                      link = item.findtext("link", "")
 
-                  if link:
-                      found[link] = {
-                          "title": title,
-                          "link": link,
-                          "date": item.findtext(
-                              "pubDate", "Date unavailable"
-                          )
-                      }
+                      if link:
+                          found[link] = {
+                              "title": title,
+                              "link": link,
+                              "date": item.findtext(
+                                  "pubDate", "Date unavailable"
+                              )
+                          }
+
+                  print(f"Collected query: {query}")
+
+              except Exception as error:
+                  print(f"WARNING: Query failed: {query} - {error}")
 
           items = list(found.values())[:20]
 
           if not items:
-              raise RuntimeError(
-                  "Google News returned zero topics. "
-                  "Check RSS access from GitHub Actions."
-              )
+              raise RuntimeError("Google News returned zero topics.")
 
           today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
 
@@ -106,10 +120,13 @@ jobs:
           print(f"SUCCESS: Saved {len(items)} topics to {output}")
           PY
 
-      - name: Generate YouTube script with NaraRouter
+      - name: Generate YouTube scripts with NaraRouter
         env:
           NARAROUTER_API_KEY: ${{ secrets.NARAROUTER_API_KEY }}
         run: python generate_script.py
+
+      - name: Generate videos with Piper and FFmpeg
+        run: python generate_video.py
 
       - name: Save research and scripts to GitHub
         run: |
@@ -120,3 +137,11 @@ jobs:
             git commit -m "Daily research and AI script"
             git push
           )
+
+      - name: Upload generated MP4 videos
+        uses: actions/upload-artifact@v4
+        with:
+          name: MoneyScope-USA-Videos
+          path: videos/*.mp4
+          if-no-files-found: error
+          retention-days: 7
